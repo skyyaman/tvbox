@@ -5,7 +5,7 @@
 "sites":[
     {"key":"豆瓣","name":"豆瓣","type":3,"api":"csp_NewDouBanGuard","searchable":0,"ext":"https://cdn.waimaimingtang.com/file/images/bwc/20260414181247-ae51abfbfe.txt"},
 
-    {"key":"瓜子","name":"💥瓜子┃秒播","type":3,"api":"csp_WexAiGuaZiGuard","searchable":1,"quickSearch":1,"changeable":0},
+    //{"key":"瓜子","name":"💥瓜子┃秒播","type":3,"api":"csp_WexAiGuaZiGuard","searchable":1,"quickSearch":1,"changeable":0},
     {"key":"独播","name":"💥独播┃秒播","type":3,"api":"csp_WexAiDuBoKuGuard","searchable":1,"quickSearch":1,"changeable":0},
     {"key":"文才","name":"💥文才┃秒播","type":3,"api":"csp_WexAiWenCaiGuard","searchable":1,"quickSearch":1,"changeable":0},
     {"key":"粉猪","name":"💥粉猪┃直播","type":3,"api":"csp_WexAppV7Guard","searchable":1,"changeable":0,"ext":{"config":"AppV7Fz","proxyImg":false},"timeout":120},
