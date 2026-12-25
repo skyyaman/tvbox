@@ -40,7 +40,7 @@ try:
     pd.set_option('future.no_silent_downcasting', True)
 except Exception:
     pass
-__version__ = "26.11.27"
+__version__ = "26.12.25"
 
 class anpai(tk.Toplevel):
     def __init__(self):
@@ -1473,7 +1473,7 @@ class AppMain(tk.Tk):
         except ValueError:
             return (0,)
     def check_for_updates(self): #检查远程脚本并更新
-        raw_url = f"http://tv.skyyareply.eu.org/https://raw.githubusercontent.com/skyyaman/tvbox/refs/heads/main/python/examroom.py"
+        raw_url = f"https://tv.skyyareply.eu.org/https://raw.githubusercontent.com/skyyaman/tvbox/refs/heads/main/python/examroom.py"
         remote_ver, remote_code = self.get_remote_version(raw_url)
         if not remote_ver:
             return    
