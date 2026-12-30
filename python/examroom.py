@@ -1,3 +1,4 @@
+#20261230 修改特殊考生问题，特殊考生人数过多时，往前寻找上一个试室
 #20261125 行高问题，要用xlsxwriter==3.2.0版本才行
 #20261110 发现BUG，室内表，从中间场室打印时发现总是从第1试室开始，已解决
 #20261015 发现BUG，室外表，从中间场室打印时发现总是从第1试室开始，所以Index1这里改为roomid-1，已解决
@@ -40,7 +41,7 @@ try:
     pd.set_option('future.no_silent_downcasting', True)
 except Exception:
     pass
-__version__ = "26.12.25"
+__version__ = "26.12.30"
 
 class anpai(tk.Toplevel):
     def __init__(self):
@@ -219,78 +220,269 @@ class anpai(tk.Toplevel):
 
         # 使用 pd.concat 一次性合并，效率比循环 concat 高几百倍
         return pd.concat(final_list, axis=0).reset_index(drop=True) 
-    def randclass111(self,data,Subjectlist): ##去掉每科目的重复['英','日'] [物10+历5，历]
-        #下面看怎么对选科列进行排序，按subjectlist
-        newlist=[]
-        templist=[]
-        
-        data['科目']=0  #原来用这一行会引起警告，用下面消除警告
-        
-        for i in Subjectlist:
-            if '+' in i:    #混合考场
-                templist=i.split('+')
-                for k in templist:
-                    newstring = ''.join([j for j in k if not j.isdigit()])  #得到 '生地10'中的生地字符，去掉数字
-                    newlist.append(newstring)   #把各科分割开放入列表
-            else:
-                newlist.append(i)
-        #print(newlist)           newlist=['语数'] newlist=['生政', '化地', '政地', '生地', '化政', '化生']
-        newlist1=[]
-        [newlist1.append(i) for i in newlist if not i in newlist1]  #对newlist进行数据合并，不重复科目
-
-        for i in newlist1:
-            #当选科单独考场时，发生班级混在一起的现象，原因在于下面的科目，只有生化这样多选科在一起才用下面的方法，否则直接写科目
-            if len(i)==1:
-                temp1=data['选科'].str.contains(i)
-                data.loc[data[temp1].index,'科目']=i
-            else:
-                if '生' in i or '化' in i or '政' in i or '地' in i:
-                    temp1=data['选科'].str.contains('生')
-                    temp2=data['选科'].str.contains('化')
-                    temp3=data['选科'].str.contains('政')
-                    temp4=data['选科'].str.contains('地')
-
-                    data.loc[data[temp1].index,'科目']=data.loc[data[temp1].index,'科目']+1
-                    data.loc[data[temp2].index,'科目']=data.loc[data[temp2].index,'科目']+2
-                    data.loc[data[temp3].index,'科目']=data.loc[data[temp3].index,'科目']+4
-                    data.loc[data[temp4].index,'科目']=data.loc[data[temp4].index,'科目']+8
-                else:                    
-                    temp1=data['选科'].str.contains(i)
-                    data.loc[data[temp1].index,'科目']=i
-
-        data = data.drop(data[data['科目']==0].index)
-        data=data.sort_values(by=['科目'],na_position='first',ascending=(True)) #
-        
-        subcount=list(data['科目'].unique())    #科目列表
-        newpd=pd.DataFrame(columns=data.columns)    #建立新PD，结构为data已有的
-        
-        for j in subcount:
-            #print(j,11111)
-            datasplit=data[data['科目'] == j]   #把本科的筛选出来 
-            newpd=pd.concat([newpd,datasplit.iloc[[0]]])   #先得到第一行数据    
-            datasplit=datasplit.drop(index=datasplit.iloc[[0]].index)
-            
-            for i in range(datasplit.shape[0]):
-                classID=newpd.iat[newpd.shape[0]-1,1]          #班级号 这里原来用的第2列 一直是错的
-                rest=datasplit[datasplit['班级'] != classID]  #班级号不相同的记录   
-
-                if not rest.empty:  #后面有不同的班级，就取样，否则就全部合在一起了
-                    nextst=rest.sample(n=1)                 #这个是从后面进行随机取样，会出重复的问题。要用何老板的算法才行。等何老板的函数
-                    newpd=pd.concat([newpd,nextst.iloc[0:]],axis=0)
-                    datasplit=datasplit.drop(index=nextst.index)    #从原数据里把已抽取的数据删除
-                    
-                else:   #后面都是一个班的
-                    newpd=pd.concat([newpd,datasplit],axis=0)# 一个班的，全合在一起了
-                    break   
-    
-        return newpd
     
     def swap_special_students(self, df, subject_col):
-        import re
+        if not hasattr(self, 'special_ids') or not self.special_ids:  return df
+
+        count_col = subject_col + '人数'
+        room_col = subject_col + '考场号'
+        seat_col = subject_col + '座位号'
+        address_col = subject_col + '地址'
+
+        def parse_room_desc(desc, actual_total_count):
+            if pd.isna(desc): return []
+
+            replace_dict = {'英语': '英','日语': '日','生物': '生', '物理': '物','历史': '历','政治': '政','地理': '地','化学': '化','语文': '语', '数学': '数'}
+            desc = str(desc)
+            for old, new in replace_dict.items():
+                desc = desc.replace(old, new)
+            parts = desc.split('+')
+            parsed = []
+            current_offset = 0
+            if '+' not in desc:
+                chars = set(re.findall(r'[\u4e00-\u9fa5]', desc))
+                try:
+                    count = int(actual_total_count)
+                except (ValueError, TypeError):
+                    raise ValueError( f"考场人数数据无效：{actual_total_count}")
+                    messagebox.showerror('特殊考生安排失败', f"考场人数数据无效：{actual_total_count}")
+                if chars and count > 0:
+                    parsed.append({ 'sub_set': chars, 'count': count, 'start_pos': 1, 'end_pos': count })
+            else:
+                for p in parts:
+                    count_match = re.search(r'(\d+)', p)
+                    count = int(count_match.group(1)) if count_match else 0
+                    chars = set(re.findall(r'[\u4e00-\u9fa5]', p))
+                    if chars and count > 0:
+                        start_pos = current_offset + 1
+                        current_offset += count
+                        parsed.append({'sub_set': chars,'count': count, 'start_pos': start_pos,'end_pos': current_offset})
+
+            return parsed
+        # --- 2. 获取所有特殊考生 ---
+        special_indices = df[df['考号'].isin(self.special_ids)].index.tolist()
+        if not special_indices:return df
+        # --- 3. 建立所有符合条件的考场分组 ---
+        groups = []
+        for room_index, row_room in self.RoomData.iterrows():
+            room_id = row_room['试室号']
+            if count_col in row_room:
+                real_count = row_room[count_col]
+            else:
+                messagebox.showerror('特殊考生安排失败', f"错错错")
+            room_structs = parse_room_desc(row_room[subject_col],real_count)
+            for group_index, group in enumerate(room_structs):
+                groups.append({'id': (room_index, group_index),'room_id': room_id,'start': group['start_pos'],'end': group['end_pos'],'capacity': group['count'],'sub_set': group['sub_set']})
+
+        # 按考场号从大到小排序
+        def room_sort_key(group):
+            try:
+                return float(group['room_id'])
+            except (ValueError, TypeError):
+                return 0
+        groups.sort(key=lambda x: ( room_sort_key(x),x['end']),reverse=True)
+        # --- 4. 为每个特殊考生寻找可用考场 ---
+        student_candidates = {}
+        for s_idx in special_indices:
+
+            st_selection = set( re.findall(r'[\u4e00-\u9fa5]',str(df.at[s_idx, '选科'])) )
+            candidates = []
+            for group in groups:
+                if group['sub_set'].issubset(st_selection):candidates.append(group['id'])
+            student_candidates[s_idx] = candidates
+
+            if not candidates:
+                messagebox.showerror('特殊考生安排失败', f"考号 {df.at[s_idx, '考号']} " f"找不到符合选科要求的考场！")
+                return df
+        # --- 5. 优先安排选择范围较少的特殊考生 ---
+        # 这样可以避免只能去少数考场的学生被其他学生占用名额
+        special_order = sorted( special_indices,  key=lambda x: len(student_candidates[x]))
+
+        # 每个考场分组已经分配的特殊考生
+        group_assignments = {group['id']: [] for group in groups}
+        # 每个分组的容量
+        group_capacity = { group['id']: group['capacity'] for group in groups}
+        # --- 6. 使用递归调整分配，确保尽可能容纳所有特殊考生 ---
+        def try_assign(student_idx, visited_groups, visited_students):
+            for group_id in student_candidates[student_idx]:
+                if group_id in visited_groups: continue
+                visited_groups.add(group_id)
+                assigned = group_assignments[group_id]
+                # 当前考场还有空位
+                if len(assigned) < group_capacity[group_id]:
+                    assigned.append(student_idx)
+                    return True
+                # 当前考场已满，尝试把其中一名特殊考生调整到其他考场
+                for old_student in list(assigned):
+                    if old_student in visited_students: continue
+                    visited_students.add(old_student)
+                    assigned.remove(old_student)
+                    if try_assign(old_student,visited_groups,visited_students):
+                        assigned.append(student_idx)
+                        return True
+                    # 调整失败，恢复原分配
+                    assigned.append(old_student)
+            return False
+
+        # 逐个安排特殊考生
+        for s_idx in special_order:
+
+            if not try_assign(
+                s_idx,
+                set(),
+                {s_idx}
+            ):
+
+                messagebox.showerror(
+                    '特殊考生安排失败',
+                    f"特殊考生人数超过符合条件的考场总容量！\n\n"
+                    f"科目：{subject_col}\n"
+                    f"无法安排的考号：{df.at[s_idx, '考号']}\n\n"
+                    f"请检查考场容量或调整考场分布。"
+                )
+
+                return df
+
+        # --- 7. 生成最终座位分配计划 ---
+        target_plan = []
+        used_seats = set()
+        used_students = set()
+
+        group_dict = {
+            group['id']: group
+            for group in groups
+        }
+
+        for group_id, s_indices in group_assignments.items():
+
+            if not s_indices:
+                continue
+
+            group = group_dict[group_id]
+
+            num_to_fill = len(s_indices)
+
+            # 特殊考生安排在该分组最后几个座位
+            start_seat = group['end'] - num_to_fill + 1
+            end_seat = group['end']
+
+            # 检查是否超出分组范围
+            if start_seat < group['start']:
+
+                messagebox.showerror(
+                    '特殊考生安排失败',
+                    f"{subject_col}科考场容量计算错误！"
+                )
+                return df
+
+            target_seats = list(
+                range(start_seat, end_seat + 1)
+            )
+
+            for s_idx, seat_no in zip(s_indices, target_seats):
+
+                seat_key = (group['room_id'], seat_no)
+
+                # 检查目标座位是否重复
+                if seat_key in used_seats:
+
+                    messagebox.showerror(
+                        '特殊考生安排失败',
+                        f"{subject_col}科出现重复目标座位：\n"
+                        f"考场 {group['room_id']}，座位 {seat_no}"
+                    )
+                    return df
+
+                if s_idx in used_students:
+
+                    messagebox.showerror(
+                        '特殊考生安排失败',
+                        f"考号 {df.at[s_idx, '考号']} 被重复分配！"
+                    )
+                    return df
+
+                used_seats.add(seat_key)
+                used_students.add(s_idx)
+
+                target_plan.append({
+                    'room_id': group['room_id'],
+                    'seat_no': seat_no,
+                    'student_idx': s_idx
+                })
+
+        # 检查是否所有特殊考生都获得了目标座位
+        if len(used_students) != len(special_indices):
+
+            messagebox.showerror(
+                '特殊考生安排失败',
+                f"{subject_col}科特殊考生分配数量不完整！"
+            )
+            return df
+
+        # --- 8. 检查所有目标座位是否真实存在 ---
+        for item in target_plan:
+
+            room_id = item['room_id']
+            seat_no = item['seat_no']
+
+            occupants = df[
+                (df[room_col] == room_id) &
+                (df[seat_col] == seat_no)
+            ].index.tolist()
+
+            if len(occupants) != 1:
+
+                messagebox.showerror(
+                    '特殊考生安排失败',
+                    f"{subject_col}科目标座位不存在或存在重复！\n\n"
+                    f"考场：{room_id}\n"
+                    f"座位：{seat_no}\n"
+                    f"当前人数：{len(occupants)}"
+                )
+                return df
+
+        # --- 9. 所有检查通过，开始正式交换 ---
+        cols = [
+            address_col,
+            room_col,
+            seat_col
+        ]
+
+        for item in target_plan:
+
+            room_id = item['room_id']
+            seat_no = item['seat_no']
+            s_idx = item['student_idx']
+
+            # 每次重新查找当前座位上的学生
+            # 因为之前的交换可能已经改变了座位归属
+            occupants = df[
+                (df[room_col] == room_id) &
+                (df[seat_col] == seat_no)
+            ].index.tolist()
+
+            n_idx = occupants[0]
+
+            # 已经在正确座位，不需要交换
+            if s_idx == n_idx:
+                continue
+
+            # 交换地址、考场号和座位号
+            for col in cols:
+
+                df.at[s_idx, col], df.at[n_idx, col] = (
+                    df.at[n_idx, col],
+                    df.at[s_idx, col]
+                )
+
+        return df
+
+    def swap_special_students_bak(self, df, subject_col):
         if not hasattr(self, 'special_ids') or not self.special_ids:
             return df
 
         # --- 1. 辅助解析函数 ---
+        '''
         def parse_room_desc(desc, actual_total_count):
             if pd.isna(desc): return []
             parts = str(desc).split('+')
@@ -308,6 +500,34 @@ class anpai(tk.Toplevel):
                     if chars:
                         current_offset += count
                         parsed.append({'sub_set': chars, 'count': count, 'end_pos': current_offset})
+            return parsed
+        '''
+        
+        # --- 1. 辅助解析函数 ---
+        def parse_room_desc(desc, actual_total_count):
+            if pd.isna(desc):
+                return []
+            # 统一科目名称，转换成学生选科中使用的简称
+            replace_dict = {'英语': '英','日语': '日','生物': '生','物理': '物','历史': '历','政治': '政','地理': '地','化学': '化','语文': '语','数学': '数'}
+            desc = str(desc)
+            for old, new in replace_dict.items():
+                desc = desc.replace(old, new)
+            parts = desc.split('+')
+            parsed = []
+            current_offset = 0
+
+            if '+' not in desc:
+                chars = set(re.findall(r'[\u4e00-\u9fa5]', desc))
+                if chars:
+                    parsed.append({'sub_set': chars,'count': int(actual_total_count),'end_pos': int(actual_total_count)})
+            else:
+                for p in parts:
+                    count_match = re.search(r'(\d+)', p)
+                    count = int(count_match.group(1)) if count_match else 0
+                    chars = set(re.findall(r'[\u4e00-\u9fa5]', p))
+                    if chars:
+                        current_offset += count
+                        parsed.append({'sub_set': chars, 'count': count,'end_pos': current_offset})
             return parsed
 
         # --- 2. 收集所有特殊生及其归属目标 ---
@@ -478,8 +698,12 @@ class anpai(tk.Toplevel):
                 except:
                     continue
             self.resultDf=pd.merge(self.resultDf,self.df1[['考号',Subject+'地址',Subject+'考场号',Subject+'座位号']],how='outer',on=['考号'])
+            
             self.resultDf = self.swap_special_students(self.resultDf, Subject)
+            #self.resultDf.to_excel('tempB.xlsx')
+
         #整理resultDf的数据
+        '''
         cols_to_fix = [
             '语数外考场号', '语数外座位号', 
             '物历考场号', '物历座位号', '选科考场号', '选科座位号',
@@ -489,10 +713,15 @@ class anpai(tk.Toplevel):
             '地考场号', '地座位号'
         ]
 
-        # 使用 Int64 (注意是大写的 I)
         for col in cols_to_fix:
             if col in self.resultDf.columns:
                 self.resultDf[col] = self.resultDf[col].astype('Int64')
+        '''
+        # 科目列名是随场室表表头动态生成的（语数历物/外语/选修…），不能写死
+        cols_to_fix = [c for c in self.resultDf.columns if str(c).endswith('考场号') or str(c).endswith('座位号')]
+        for col in cols_to_fix:
+            self.resultDf[col] = pd.to_numeric(self.resultDf[col], errors='coerce').astype('Int64')
+        
         #收集特殊生信息
         logs=[]
         for i in self.special_ids:
@@ -505,7 +734,7 @@ class anpai(tk.Toplevel):
                 subjectdic[subject] = str(stline.iloc[0][subject+'考场号'])+ '-' +str(stline.iloc[0][subject+'座位号'])
             
             base_info = {
-                '学籍号': stline.iloc[0]['学籍号'],
+                #'学籍号': stline.iloc[0]['学籍号'],
                 '考号': stline.iloc[0]['考号'],
                 '班级': stline.iloc[0]['班级'],
                 '学号': stline.iloc[0]['学号'],
@@ -518,7 +747,6 @@ class anpai(tk.Toplevel):
         #    messagebox.showerror('出错','不知道哪里出错，也许是场室的表头有错？检查一下大侠~')
         #    return
         filename=workdir+self.targetLocation.get()
-
         try:
             self.resultDf.to_excel(filename+'.xlsx',index=False)
             with pd.ExcelWriter(filename+'.xlsx') as writer:
