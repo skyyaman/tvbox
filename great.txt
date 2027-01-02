@@ -1034,6 +1034,7 @@ www.aolnews.com
 ||withgoogle.com
 ||withyoutube.com
 ||x.company
+||pages.dev
 ||cloudfront.net
 ||huangguoai.com
 ||youtu.be
