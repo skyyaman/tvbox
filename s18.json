@@ -8,9 +8,9 @@
     //http://cdn.qiaoji8.com/tvbox.json
     "sites": [
         {"key": "金鹰资源","name": "金鹰资源(切)","type": 1,"api": "http://jinyingzy.com/provide/vod","searchable": 1,"quickSearch": 1,"_origin": "feishu-sync","group": "采集站"},
-        //{"api":"https://cdn.jsdelivr.net/gh/zclg7766-beep/hghub-plugins@main/plugins/huangguo-tvbox.js","filterable":0,"key":"huangguo","name":"黄果短剧","quickSearch":1,"searchable":1,"type":3},
+        {"api":"https://cdn.jsdelivr.net/gh/zclg7766-beep/hghub-plugins@main/plugins/huangguo-tvbox.js","filterable":0,"key":"huangguo","name":"黄果短剧","quickSearch":1,"searchable":1,"type":3},
         
-        {"api":"./js/黄果.js","filterable":0,"key":"huangguo","name":"黄果短剧","quickSearch":1,"searchable":1,"type":3},
+        {"api":"./js/黄果.js","filterable":0,"key":"huangguo1","name":"黄果短剧1","quickSearch":1,"searchable":1,"type":3},
         
         {"key": "didizy.com","name": "♥滴滴(直连)","type": 1,"api": "https://api.ddapi.cc/api.php/provide/vod/?ac=list","searchable": 1,"filterable": 1,"_origin": "feishu-sync","group": "采集站"},
         {"key": "嘿嘿场","name": "嘿嘿 | 采集","type": 1,"api": "https://api.heiapi.cc/api.php/provide/vod/","playUrl": "","searchable": 1,"quickSearch": 1,"filterable": 1,"ext": "proxy","_origin": "feishu-sync","group": "采集站"}
